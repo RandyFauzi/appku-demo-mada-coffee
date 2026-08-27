@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pesanan Berhasil - Mada Koffie</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/style.css">
+    <script>
+        tailwind.config = { theme: { extend: { colors: { primary: '#FFFFFF', bgbase: '#121212', surface: '#1E1E1E', accent: '#333333', textdark: '#F5F5F5' } } } }
+    </script>
+</head>
+<body data-page="success" class="antialiased max-w-md mx-auto bg-bgbase min-h-screen relative shadow-xl flex flex-col items-center justify-center p-6 text-center">
+
+    <!-- Animasi Centang Premium -->
+    <div class="mb-8">
+        <svg class="checkmark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 52">
+            <circle class="checkmark-circle" cx="26" cy="26" r="25" fill="none"/>
+            <path class="checkmark-check" fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8"/>
+        </svg>
+    </div>
+    
+    <h1 class="text-3xl font-extrabold text-textdark mb-3 tracking-tight">Pesanan Berhasil!</h1>
+    <p class="text-[#A0A0A0] text-sm mb-10 leading-relaxed max-w-xs">
+        Terima kasih. Pesanan Anda telah diterima dapur dan sedang dipersiapkan.
+    </p>
+    
+    <!-- Kotak Nomor Antrean -->
+    <div class="bg-surface p-6 rounded-2xl border border-surface mb-10 w-full max-w-[280px] shadow-sm relative overflow-hidden">
+        <!-- Dekorasi Background -->
+        <div class="absolute -right-4 -top-4 w-16 h-16 bg-primary opacity-10 rounded-full"></div>
+        <div class="absolute -left-4 -bottom-4 w-12 h-12 bg-primary opacity-10 rounded-full"></div>
+        
+        <p class="text-xs text-[#A0A0A0] font-semibold tracking-wider uppercase mb-2">Nomor Antrean / Meja</p>
+        <p class="text-5xl font-extrabold text-primary">04</p>
+    </div>
+
+    <!-- Tombol Kembali -->
+    <a href="index.html" class="inline-flex items-center justify-center w-full max-w-[280px] text-bgbase font-bold text-sm bg-primary hover:bg-gray-200 py-3.5 rounded-xl transition-colors">
+        Kembali ke Menu Utama
+    </a>
+
+    <!-- Scripts -->
+    <script src="js/store.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>

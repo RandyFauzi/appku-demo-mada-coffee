@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Mada Koffie</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link rel="icon" type="image/webp" href="Pavico.webp">
+    <!-- Alpine JS -->
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,100..900;1,9..144,100..900&family=Space+Mono:ital,wght@0,400;0,700;1,400;1,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Data -->
+    <script src="js/data.js"></script>
+    <script src="js/database.js"></script>
+    <script>
+        tailwind.config = { theme: { extend: { colors: { primary: '#FFFFFF', bgbase: '#121212', surface: '#1E1E1E', accent: '#333333', textdark: '#F5F5F5' }, fontFamily: { heading: ['Inter', 'sans-serif'], mono: ['Space Mono', 'monospace'], sans: ['Inter', 'sans-serif'] } } } }
+    </script>
+    <style>
+        body { background-color: #121212; }
+        .hide-scroll::-webkit-scrollbar { display: none; }
+        [x-cloak] { display: none !important; }
+    </style>
+</head>
+<body class="font-sans text-textdark h-screen flex overflow-hidden" x-data="dashboardApp()">
+
+    <!-- Audio untuk notifikasi pesanan masuk -->
+    <audio id="chime-sound" src="Assest/Notif%20Orderan%20Masuk.mp3" preload="auto"></audio>
+
+    <!-- Sidebar -->
+    <aside class="w-64 bg-surface border-r border-primary/10 flex flex-col shadow-sm z-20">
+        <div class="p-6 flex items-center gap-3">
+            <div class="w-10 h-10 flex items-center justify-center overflow-hidden shrink-0">
+                <img src="Pavico.webp" alt="Logo" class="w-full h-full object-contain">
+            </div>
+            <div>
+                <h1 class="font-sans font-bold text-xl text-primary leading-tight tracking-tight">MADA KOFFIE</h1>
+            </div>
+        </div>
+        
+        <nav class="flex-grow p-4 space-y-2">
+            <template x-for="tab in tabs" :key="tab.id">
+                <button @click="currentTab = tab.id" 
+                        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all text-left"
+                        :class="currentTab === tab.id ? 'bg-primary/10 text-primary' : 'text-[#A0A0A0] hover:text-primary hover:bg-[#1a1a1a]'">
+                    <i :class="tab.icon" class="w-5 text-center text-lg" :class="currentTab === tab.id ? 'text-primary' : 'text-[#808080] group-hover:text-primary'"></i>
+                    <span x-text="tab.name"></span>
+                </button>
+            </template>
+        </nav>
+        
+        <div class="p-5 border-t border-surface flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-primary flex items-center justify-center text-bgbase font-bold shrink-0">
+                <img src="https://ui-avatars.com/api/?name=Admin&background=1E5A7A&color=fff" class="rounded-full">
+            </div>
+            <div class="flex flex-col">
+                <span class="font-semibold text-sm text-textdark">Admin Crew</span>
+                <span class="text-[10px] text-[#808080] uppercase tracking-widest cursor-pointer hover:text-red-500 font-bold mt-0.5">Logout</span>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-grow flex flex-col h-full bg-bgbase overflow-hidden">
+        
+        <!-- Header Top -->
+        <header class="h-24 bg-bgbase flex justify-between items-center px-8 shrink-0">
+            <div>
+                <h2 class="font-sans font-bold text-2xl text-primary" x-text="tabs.find(t => t.id === currentTab).name"></h2>
+                <p class="text-xs text-[#A0A0A0] mt-1" x-text="new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })"></p>
+            </div>
+            <div class="relative">
+                <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-[#808080]"></i>
+                <input type="text" x-model="searchQuery" placeholder="Search orders or menu..." class="bg-surface border border-surface rounded-full pl-11 pr-4 py-2.5 text-sm focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 shadow-sm w-72 transition-all text-[#B0B0B0]">
+            </div>
+        </header>
+
+        <!-- VIEW: LIVE ORDERS (KANBAN) -->
+        <div x-show="currentTab === 'orders'" x-cloak class="flex-grow p-8 pt-2 overflow-hidden flex flex-col">
+            <!-- Order Type Filters -->
+            <div class="flex gap-2 mb-6 shrink-0">
+                <button @click="activeOrderFilter = 'all'" :class="activeOrderFilter === 'all' ? 'bg-primary text-bgbase shadow-sm border-transparent' : 'bg-surface text-[#A0A0A0] border-surface hover:bg-[#1a1a1a]'" class="px-4 py-1.5 rounded-full text-xs font-bold border transition-colors">All</button>
+                <button @click="activeOrderFilter = 'process'" :class="activeOrderFilter === 'process' ? 'bg-primary text-bgbase shadow-sm border-transparent' : 'bg-surface text-[#A0A0A0] border-surface hover:bg-[#1a1a1a]'" class="px-4 py-1.5 rounded-full text-xs font-bold border transition-colors">On Process</button>
+                <button @click="activeOrderFilter = 'completed'" :class="activeOrderFilter === 'completed' ? 'bg-primary text-bgbase shadow-sm border-transparent' : 'bg-surface text-[#A0A0A0] border-surface hover:bg-[#1a1a1a]'" class="px-4 py-1.5 rounded-full text-xs font-bold border transition-colors">Completed</button>
+            </div>
+
+            <!-- Kanban Grid -->
+            <div class="grid grid-cols-3 gap-6 overflow-y-auto hide-scroll pb-20 items-start">
+                <template x-for="order in filteredOrders" :key="order.id">
+                    <div class="bg-surface rounded-xl shadow-sm border border-surface p-5 flex flex-col transition-all hover:shadow-md">
+                        <!-- Card Header (Table Number Dominant) -->
+                        <div class="flex flex-col mb-4 border-b border-surface pb-3">
+                            <div class="flex justify-between items-start mb-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-xs font-bold text-[#A0A0A0] uppercase tracking-widest font-mono">Meja</span>
+                                    <span class="font-sans font-black text-4xl text-primary leading-none" x-text="order.table || 'TA'"></span>
+                                </div>
+                                <!-- Status Badge & Time -->
+                                <div class="flex flex-col items-end gap-1">
+                                    <!-- MASUK -->
+                                    <span x-show="order.status === 'Masuk'" class="px-2 py-1 rounded bg-yellow-100 text-yellow-800 text-[10px] font-bold border border-yellow-300 flex items-center gap-1 animate-pulse">
+                                        <i class="fas fa-bell"></i> New
+                                    </span>
+                                    <!-- IN PROGRESS -->
+                                    <span x-show="order.status === 'In Progress'" class="px-2 py-1 rounded bg-[#FDE68A] text-[#92400E] text-[10px] font-bold border border-[#FCD34D] flex items-center gap-1">
+                                        <i class="fas fa-clock"></i> In Progress
+                                    </span>
+                                    <!-- READY -->
+                                    <span x-show="order.status === 'Ready'" class="px-2 py-1 rounded bg-primary text-bgbase text-[10px] font-bold shadow-sm flex items-center gap-1">
+                                        <i class="fas fa-check"></i> Ready
+                                    </span>
+                                    <!-- COMPLETED -->
+                                    <span x-show="order.status === 'Completed'" class="px-2 py-1 rounded bg-[#1E1E1E] text-[#A0A0A0] text-[10px] font-bold border border-surface flex items-center gap-1">
+                                        <i class="fas fa-check-double"></i> Completed
+                                    </span>
+                                    
+                                    <p class="text-[10px] font-bold text-[#808080] mt-1" x-text="order.time"></p>
+                                </div>
+                            </div>
+                            
+                            <!-- Customer Name -->
+                            <div class="flex flex-col">
+                                <h3 class="font-sans font-bold text-base text-[#A0A0A0] leading-tight"><i class="fas fa-user text-xs mr-1 opacity-50"></i> <span x-text="order.customer"></span></h3>
+                                <p class="text-[10px] text-[#808080] font-mono mt-0.5">Order <span x-text="'#'+order.id"></span> / <span x-text="order.type"></span></p>
+                            </div>
+                        </div>
+                            
+
+
+                        <!-- Card Body (Items) -->
+                        <div class="flex-grow font-mono">
+                            <div class="flex justify-between text-[10px] text-[#808080] font-bold uppercase mb-2">
+                                <span>Items</span>
+                                <div class="flex gap-4 w-24 justify-end">
+                                    <span class="w-6 text-center">Qty</span>
+                                    <span class="w-14 text-right">Price</span>
+                                </div>
+                            </div>
+                            
+                            <div class="space-y-2 mb-4 overflow-y-auto hide-scroll">
+                                <template x-for="item in order.items">
+                                    <div class="flex justify-between text-sm" :class="order.status === 'Completed' ? 'text-[#808080] line-through' : 'text-textdark'">
+                                        <div class="flex flex-col truncate pr-2 flex-grow">
+                                            <span x-text="item.name" class="truncate font-medium"></span>
+                                            <span x-show="item.notes" class="text-[10px] text-red-500 italic mt-0.5" x-text="item.notes"></span>
+                                        </div>
+                                        <div class="flex gap-4 w-24 justify-end flex-shrink-0">
+                                            <span class="w-6 text-center" x-text="item.qty"></span>
+                                            <span class="w-14 text-right font-bold" x-text="formatRp(item.price * item.qty)"></span>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+
+                        <!-- Card Footer -->
+                        <div class="border-t border-surface pt-4 flex flex-col gap-3">
+                            <div class="flex justify-between items-center font-mono">
+                                <span class="font-bold text-[#A0A0A0] uppercase text-xs">Total</span>
+                                <span class="font-extrabold text-xl text-primary" x-text="formatRp(order.total)"></span>
+                            </div>
+                            
+                            <!-- One Tap Action Button -->
+                            <div class="flex gap-2 w-full mt-2">
+                                <button @click="viewOrderDetails(order)" class="flex-grow py-2.5 rounded text-sm font-bold border border-surface text-[#B0B0B0] hover:bg-[#1a1a1a] transition">
+                                    See Details
+                                </button>
+                                
+                                <template x-if="order.status === 'Masuk'">
+                                    <button @click="updateStatus(order.id, 'In Progress')" class="flex-grow py-2.5 rounded text-sm font-bold bg-yellow-500 text-yellow-900 shadow hover:bg-yellow-400 transition">
+                                        Terima & Proses
+                                    </button>
+                                </template>
+                                
+                                <template x-if="order.status === 'In Progress'">
+                                    <button @click="updateStatus(order.id, 'Ready')" class="flex-grow py-2.5 rounded text-sm font-bold bg-primary text-bgbase shadow hover:bg-[#154660] transition">
+                                        Mark Ready
+                                    </button>
+                                </template>
+                                
+                                <template x-if="order.status === 'Ready'">
+                                    <button @click="updateStatus(order.id, 'Completed')" class="flex-grow py-2.5 rounded text-sm font-bold bg-primary text-bgbase shadow hover:bg-[#154660] transition">
+                                        Selesaikan
+                                    </button>
+                                </template>
+
+                                <template x-if="order.status === 'Completed'">
+                                    <button disabled class="flex-grow py-2.5 rounded text-sm font-bold bg-[#1E1E1E] text-[#808080] cursor-not-allowed">
+                                        Done
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <!-- VIEW: MENU CMS (OWNER) -->
+        <div x-show="currentTab === 'menu'" x-cloak class="flex-grow p-8 pt-2 overflow-auto hide-scroll">
+            <div class="flex justify-between items-center mb-6">
+                <div class="flex gap-2">
+                    <button @click="activeMenuFilter = 'all'" :class="activeMenuFilter === 'all' ? 'bg-primary text-bgbase' : 'bg-surface text-[#A0A0A0] border border-surface hover:bg-[#1a1a1a]'" class="px-4 py-1.5 rounded-full text-xs font-bold shadow-sm transition-colors">All Items</button>
+                    <button @click="activeMenuFilter = 'beverages'" :class="activeMenuFilter === 'beverages' ? 'bg-primary text-bgbase' : 'bg-surface text-[#A0A0A0] border border-surface hover:bg-[#1a1a1a]'" class="px-4 py-1.5 rounded-full text-xs font-bold shadow-sm transition-colors">Beverages</button>
+                    <button @click="activeMenuFilter = 'foods'" :class="activeMenuFilter === 'foods' ? 'bg-primary text-bgbase' : 'bg-surface text-[#A0A0A0] border border-surface hover:bg-[#1a1a1a]'" class="px-4 py-1.5 rounded-full text-xs font-bold shadow-sm transition-colors">Foods</button>
+                </div>
+                <button @click="newMenu = { id: null, name: '', price: '', desc: '', categoryId: 'beverages' }; showAddMenuModal = true" class="bg-primary text-bgbase px-4 py-2 rounded font-bold text-sm flex items-center gap-2 shadow-sm">
+                    <i class="fas fa-plus"></i> Add Menu
+                </button>
+            </div>
+
+            <!-- Grid Data Menu -->
+            <div class="grid grid-cols-4 gap-4 pb-20 items-start">
+                <template x-for="item in filteredMenuItems" :key="item.id">
+                    <div class="bg-surface rounded-xl shadow-sm border border-surface overflow-hidden flex flex-col group relative transition-all" :class="item.soldOut ? 'opacity-70 grayscale-[50%]' : ''">
+                        <div class="h-32 w-full relative border-b border-gray-50">
+                            <img :src="item.img || item.image" class="w-full h-full object-cover">
+                            <!-- Overlay Sold Out -->
+                            <div x-show="item.soldOut" class="absolute inset-0 bg-black/40 flex items-center justify-center backdrop-blur-[2px]">
+                                <span class="bg-red-600 text-bgbase font-extrabold px-3 py-1 rounded shadow transform -rotate-12 uppercase text-xs border-2 border-white tracking-widest">SOLD OUT</span>
+                            </div>
+                        </div>
+                        <div class="p-4 flex flex-col flex-grow">
+                            <div class="flex justify-between items-start mb-1">
+                                <h4 class="font-sans font-extrabold text-textdark leading-tight" x-text="item.name"></h4>
+                                <div class="flex gap-1 text-[10px] shrink-0 ml-2">
+                                    <span x-show="item.tags.includes('best')" class="text-yellow-500"><i class="fas fa-star"></i></span>
+                                    <span x-show="item.tags.includes('spicy')" class="text-red-500"><i class="fas fa-pepper-hot"></i></span>
+                                </div>
+                            </div>
+                            <p class="font-bold text-primary text-sm mb-4 font-mono" x-text="formatRp(item.price)"></p>
+                            
+                            <div class="mt-auto border-t border-surface pt-3 flex justify-between items-center">
+                                <span class="text-[10px] font-bold text-[#A0A0A0] uppercase">Available</span>
+                                <!-- Toggle Switch -->
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                  <input type="checkbox" class="sr-only peer" :checked="!item.soldOut" @change="toggleSoldOut(item.id)">
+                                  <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-surface after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+                        </div>
+                        <!-- Quick Actions Overlay -->
+                        <div class="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <button @click="editMenu(item)" class="w-7 h-7 rounded bg-surface text-primary shadow hover:bg-[#1E1E1E] flex items-center justify-center"><i class="fas fa-edit text-xs"></i></button>
+                            <button @click="deleteMenu(item.id)" class="w-7 h-7 rounded bg-surface text-red-500 shadow hover:bg-[#1E1E1E] flex items-center justify-center"><i class="fas fa-trash text-xs"></i></button>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <!-- VIEW: ANALYTICS (OWNER) -->
+        <div x-show="currentTab === 'analytics'" x-cloak class="flex-grow p-8 pt-2 overflow-auto hide-scroll">
+            
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="font-sans font-extrabold text-xl text-primary">Overview (Today)</h3>
+                <button class="bg-surface border border-surface text-[#B0B0B0] px-4 py-2 rounded font-bold text-sm flex items-center gap-2 shadow-sm hover:bg-[#1a1a1a]">
+                    <i class="fas fa-file-export"></i> Export CSV
+                </button>
+            </div>
+
+            <!-- Stats Grid -->
+            <div class="grid grid-cols-3 gap-6 mb-8">
+                <!-- Revenue (Hero Card) -->
+                <div class="bg-gradient-to-br from-[#FFFFFF] to-[#113a52] rounded-2xl p-6 shadow-lg relative overflow-hidden text-bgbase flex flex-col justify-between">
+                    <div class="absolute top-0 right-0 p-4 opacity-10">
+                        <i class="fas fa-wallet text-8xl"></i>
+                    </div>
+                    <div class="relative z-10 flex justify-between items-start mb-6">
+                        <div class="w-12 h-12 rounded-full bg-surface/20 backdrop-blur flex items-center justify-center text-xl">
+                            <i class="fas fa-chart-line text-bgbase"></i>
+                        </div>
+                        <span class="px-3 py-1 bg-surface/20 backdrop-blur rounded-full text-[10px] font-bold uppercase tracking-wider">Today</span>
+                    </div>
+                    <div class="relative z-10">
+                        <p class="text-xs font-medium text-bgbase/70 uppercase tracking-widest mb-1">Total Revenue</p>
+                        <p class="font-sans font-black text-4xl mb-1" x-text="formatRevenue(totalRevenue)"></p>
+                        <p class="text-xs font-medium text-green-300 flex items-center gap-1"><i class="fas fa-arrow-up"></i> Live Sync</p>
+                    </div>
+                </div>
+
+                <!-- Orders -->
+                <div class="bg-surface rounded-2xl p-6 shadow-sm border border-surface flex flex-col justify-between hover:shadow-md transition-shadow">
+                    <div class="flex justify-between items-start mb-6">
+                        <div class="w-12 h-12 rounded-full bg-blue-50 flex items-center justify-center text-xl">
+                            <i class="fas fa-receipt text-blue-500"></i>
+                        </div>
+                    </div>
+                    <div>
+                        <p class="text-xs font-bold text-[#808080] uppercase tracking-widest mb-1">Total Orders</p>
+                        <div class="flex items-end gap-3">
+                            <p class="font-sans font-black text-4xl text-textdark" x-text="totalOrders"></p>
+                        </div>
+                        <p class="text-[10px] text-[#808080] mt-2 font-medium" x-text="(totalOrders - totalSuccess) + ' Active • ' + totalSuccess + ' Completed'"></p>
+                    </div>
+                </div>
+
+                <!-- Success vs Cancelled -->
+                <div class="bg-surface rounded-2xl p-6 shadow-sm border border-surface flex flex-col justify-between hover:shadow-md transition-shadow">
+                    <div class="flex justify-between items-start mb-6">
+                        <div class="w-12 h-12 rounded-full bg-green-50 flex items-center justify-center text-xl">
+                            <i class="fas fa-check-circle text-green-500"></i>
+                        </div>
+                    </div>
+                    <div class="w-full">
+                        <p class="text-xs font-bold text-[#808080] uppercase tracking-widest mb-1">Success Rate</p>
+                        <p class="font-sans font-black text-4xl text-textdark mb-4" x-text="successRate + '%'"></p>
+                        
+                        <div class="w-full bg-[#1E1E1E] rounded-full h-2 mb-2 overflow-hidden flex">
+                            <div class="bg-green-500 h-full" :style="'width: ' + successRate + '%'"></div>
+                            <div class="bg-red-400 h-full" :style="'width: ' + (100 - successRate) + '%'"></div>
+                        </div>
+                        <div class="flex justify-between text-[10px] font-bold">
+                            <span class="text-green-600" x-text="totalSuccess + ' Success'"></span>
+                            <span class="text-red-500" x-text="(totalOrders - totalSuccess) + ' Unfinished'"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-12 gap-6 mb-20">
+                <!-- Sales Chart -->
+                <div class="col-span-8 bg-surface rounded-2xl shadow-sm border border-surface p-6 flex flex-col">
+                    <div class="flex justify-between items-center mb-6">
+                        <h4 class="font-sans font-extrabold text-lg text-textdark">Sales Trend (This Week)</h4>
+                        <select class="text-xs font-bold text-[#A0A0A0] bg-[#1a1a1a] border border-surface rounded-lg px-3 py-1.5 focus:outline-none">
+                            <option>This Week</option>
+                            <option>Last Week</option>
+                        </select>
+                    </div>
+                    <div class="flex-grow w-full relative h-[250px]">
+                        <canvas id="salesChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Top 3 Best Sellers -->
+                <div class="col-span-4 bg-surface rounded-2xl shadow-sm border border-surface p-6 flex flex-col">
+                    <h4 class="font-sans font-extrabold text-lg mb-6 text-textdark">Top Menu</h4>
+                    <div class="space-y-4 flex-grow flex flex-col justify-center">
+                        <template x-for="(item, index) in topMenuItems" :key="index">
+                            <div class="flex items-center gap-4 group">
+                                <div class="w-8 h-8 rounded-full flex items-center justify-center font-black text-sm shrink-0 border transition-colors"
+                                     :class="{
+                                         'bg-yellow-100 text-yellow-600 border-yellow-200': index === 0,
+                                         'bg-[#1E1E1E] text-[#A0A0A0] border-surface': index === 1,
+                                         'bg-primary/10 text-primary border-primary/20': index === 2,
+                                         'bg-[#1a1a1a] text-[#808080] border-surface': index > 2
+                                     }" x-text="index + 1"></div>
+                                <img :src="item.img || item.image" 
+                                     onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1497935586351-b67a49e012bf?w=100&h=100&fit=crop'"
+                                     class="w-12 h-12 rounded-lg object-cover shadow-sm group-hover:scale-105 transition-transform">
+                                <div class="flex-grow">
+                                    <h5 class="font-bold text-sm text-textdark font-sans leading-tight mb-0.5" x-text="item.name"></h5>
+                                    <p class="text-[10px] font-bold text-[#808080] uppercase tracking-wider" x-text="item.count + ' Orders'"></p>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- VIEW: TABLE & QR (OWNER) -->
+        <div x-show="currentTab === 'qr'" x-cloak class="flex-grow p-8 overflow-auto hide-scroll">
+            <div class="flex justify-between items-center mb-8">
+                <!-- Removed redundant title since it's already in the top header -->
+                <p class="text-[#A0A0A0] font-medium">Kelola QR Code untuk setiap meja secara dinamis.</p>
+                <button @click="showAddTableModal = true; $nextTick(() => $refs.tableInput.focus())" class="bg-primary text-bgbase px-5 py-2.5 rounded-xl font-semibold text-sm flex items-center gap-2 shadow-sm hover:bg-[#154660] transition-colors">
+                    <i class="fas fa-plus"></i> Tambah Meja Baru
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pb-20">
+                <template x-for="table in tables" :key="table.id">
+                    <div class="bg-surface rounded-2xl shadow-sm border border-surface p-6 flex flex-col gap-5 hover:shadow-md transition-shadow">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <h4 class="font-sans font-bold text-2xl text-textdark mb-1" x-text="table.id"></h4>
+                                <div class="bg-green-50 text-green-700 text-[10px] font-bold px-2 py-0.5 rounded-md inline-block uppercase tracking-wider">Aktif</div>
+                            </div>
+                            <div class="p-1.5 border border-surface rounded-xl bg-[#1a1a1a] shrink-0">
+                                <img :src="table.qr" alt="QR Code" class="w-20 h-20 mix-blend-multiply">
+                            </div>
+                        </div>
+                        
+                        <div class="flex gap-3">
+                            <button @click="printQR(table)" class="flex-grow py-2.5 rounded-xl text-sm font-semibold bg-primary/10 text-primary hover:bg-primary/20 transition-colors flex items-center justify-center gap-2">
+                                <i class="fas fa-print"></i> Print QR
+                            </button>
+                            <button @click="resetQR(table)" class="w-11 h-11 shrink-0 rounded-xl bg-red-50 text-red-500 hover:bg-red-500 hover:text-bgbase transition-colors flex items-center justify-center shadow-sm" title="Reset URL">
+                                <i class="fas fa-sync-alt"></i>
+                            </button>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <!-- MODAL: ADD MENU -->
+        <div x-show="showAddMenuModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center">
+            <!-- Backdrop -->
+            <div @click="showAddMenuModal = false" class="absolute inset-0 bg-black/50 backdrop-blur-sm"></div>
+            <!-- Modal Content -->
+            <div class="relative bg-surface w-[500px] rounded-lg shadow-xl flex flex-col" @keydown.escape.window="showAddMenuModal = false">
+                <div class="p-5 border-b border-surface flex justify-between items-center">
+                    <h3 class="font-sans font-extrabold text-lg text-textdark"><i class="fas fa-hamburger mr-2 text-primary"></i> Tambah Menu Baru</h3>
+                    <button @click="showAddMenuModal = false" class="text-[#808080] hover:text-red-500 transition">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="p-5 flex flex-col gap-4 font-mono">
+                    <div>
+                        <label class="block text-xs font-bold text-[#A0A0A0] mb-1 uppercase tracking-wider">Kategori Menu</label>
+                        <select x-model="newMenu.categoryId" class="w-full border border-surface rounded px-3 py-2 text-sm focus:border-primary focus:outline-none bg-surface">
+                            <option value="beverages">Beverages</option>
+                            <option value="foods">Foods</option>
+                            <option value="snacks">Snacks</option>
+                            <option value="sweets">Sweets</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-[#A0A0A0] mb-1 uppercase tracking-wider">Nama Menu</label>
+                        <input type="text" x-model="newMenu.name" placeholder="Misal: Matcha Latte" class="w-full border border-surface rounded px-3 py-2 text-sm focus:border-primary focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-[#A0A0A0] mb-1 uppercase tracking-wider">Harga (Rp)</label>
+                        <input type="number" x-model="newMenu.price" placeholder="Misal: 25000" class="w-full border border-surface rounded px-3 py-2 text-sm focus:border-primary focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-[#A0A0A0] mb-1 uppercase tracking-wider">Deskripsi Singkat</label>
+                        <textarea x-model="newMenu.desc" placeholder="Penjelasan singkat tentang menu ini..." rows="2" class="w-full border border-surface rounded px-3 py-2 text-sm focus:border-primary focus:outline-none"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-[#A0A0A0] mb-1 uppercase tracking-wider">Upload Gambar (Opsional)</label>
+                        <input type="file" class="w-full text-sm text-[#A0A0A0] file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20">
+                    </div>
+                </div>
+                <div class="p-5 border-t border-surface flex justify-end gap-2">
+                    <button @click="showAddMenuModal = false" class="px-4 py-2 rounded text-sm font-bold text-[#A0A0A0] hover:bg-[#1a1a1a] transition">Batal</button>
+                    <button @click="saveNewMenu" class="px-4 py-2 rounded text-sm font-bold bg-primary text-bgbase shadow-sm hover:bg-[#154660] transition">Simpan Menu</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL: ADD TABLE -->
+        <div x-show="showAddTableModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center">
+            <!-- Backdrop -->
+            <div @click="showAddTableModal = false" class="absolute inset-0 bg-black/50 backdrop-blur-sm transition-opacity"></div>
+            <!-- Modal Content -->
+            <div class="relative bg-surface w-[400px] rounded-2xl shadow-xl flex flex-col overflow-hidden" @keydown.escape.window="showAddTableModal = false">
+                <div class="p-5 border-b border-surface flex justify-between items-center bg-[#1a1a1a]/50">
+                    <h3 class="font-sans font-bold text-lg text-primary flex items-center gap-2"><i class="fas fa-qrcode text-accent"></i> Tambah Meja Baru</h3>
+                    <button @click="showAddTableModal = false" class="text-[#808080] hover:text-red-500 transition-colors w-8 h-8 flex items-center justify-center rounded-full hover:bg-surface">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="p-5 flex flex-col gap-4 font-mono">
+                    <div>
+                        <label class="block text-xs font-bold text-[#A0A0A0] mb-1 uppercase tracking-wider">Nama / Nomor Meja</label>
+                        <input x-ref="tableInput" type="text" x-model="newTableId" @keydown.enter="addTableFromModal" placeholder="Misal: Meja 07" class="w-full border border-surface rounded px-3 py-2 text-sm focus:border-primary focus:outline-none">
+                    </div>
+                </div>
+                <div class="p-5 border-t border-surface flex justify-end gap-2 bg-[#1a1a1a]/50">
+                    <button @click="showAddTableModal = false" class="px-4 py-2 rounded-lg text-sm font-bold text-[#A0A0A0] hover:bg-[#1E1E1E] transition">Batal</button>
+                    <button @click="addTableFromModal" class="px-4 py-2 rounded-lg text-sm font-bold bg-primary text-bgbase shadow-sm hover:bg-[#154660] transition flex items-center gap-2">Generate QR <i class="fas fa-arrow-right text-xs"></i></button>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL: ORDER DETAIL -->
+        <div x-show="showOrderDetailModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center">
+            <!-- Backdrop -->
+            <div @click="showOrderDetailModal = false" class="absolute inset-0 bg-black/50 backdrop-blur-sm transition-opacity"></div>
+            <!-- Modal Content -->
+            <div class="relative bg-surface w-[500px] max-h-[90vh] rounded-2xl shadow-xl flex flex-col overflow-hidden" @keydown.escape.window="showOrderDetailModal = false" x-show="selectedOrder">
+                <!-- Header -->
+                <div class="p-6 border-b border-surface flex justify-between items-center bg-[#1a1a1a]/50">
+                    <div>
+                        <h3 class="font-sans font-bold text-xl text-primary flex items-center gap-2" x-text="'Struk Pesanan #' + (selectedOrder ? selectedOrder.id : '')"></h3>
+                        <p class="text-xs text-[#A0A0A0] font-mono mt-1" x-text="selectedOrder ? selectedOrder.time : ''"></p>
+                    </div>
+                    <button @click="showOrderDetailModal = false" class="text-[#808080] hover:text-red-500 transition-colors w-8 h-8 flex items-center justify-center rounded-full hover:bg-surface border border-transparent hover:border-surface">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                
+                <!-- Body (Scrollable) -->
+                <div class="p-6 flex-grow overflow-y-auto font-mono">
+                    <template x-if="selectedOrder">
+                        <div>
+                            <!-- Customer Info -->
+                            <div class="flex justify-between items-start mb-6 pb-6 border-b border-dashed border-surface">
+                                <div>
+                                    <p class="text-[10px] font-bold text-[#808080] uppercase tracking-widest mb-1">Pelanggan</p>
+                                    <p class="text-base font-bold text-textdark flex items-center gap-2"><i class="fas fa-user-circle text-primary"></i> <span x-text="selectedOrder.customer"></span></p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-[10px] font-bold text-[#808080] uppercase tracking-widest mb-1">Tipe Pesanan</p>
+                                    <p class="text-base font-bold text-textdark" x-text="selectedOrder.type + (selectedOrder.type === 'Dine-in' || selectedOrder.type === 'Dine In' ? ' (' + selectedOrder.table + ')' : '')"></p>
+                                </div>
+                            </div>
+                            
+                            <!-- Order Items -->
+                            <div class="mb-4">
+                                <div class="flex justify-between text-[10px] text-[#808080] font-bold uppercase mb-3 px-1">
+                                    <span>Item</span>
+                                    <div class="flex gap-4 w-32 justify-end">
+                                        <span class="w-8 text-center">Qty</span>
+                                        <span class="w-20 text-right">Subtotal</span>
+                                    </div>
+                                </div>
+                                
+                                <div class="space-y-4">
+                                    <template x-for="item in selectedOrder.items">
+                                        <div class="flex justify-between text-sm items-center bg-[#1a1a1a]/50 p-2 rounded-lg border border-surface">
+                                            <div class="flex flex-col pr-2 flex-grow">
+                                                <span x-text="item.name" class="font-bold text-[#C0C0C0]"></span>
+                                                <span x-show="item.notes" class="text-[11px] text-red-500 italic mt-0.5"><i class="fas fa-comment-dots text-[10px] mr-1"></i><span x-text="item.notes"></span></span>
+                                            </div>
+                                            <div class="flex gap-4 w-32 justify-end flex-shrink-0 items-center">
+                                                <span class="w-8 text-center font-bold text-[#B0B0B0] bg-surface border border-surface rounded px-1 py-0.5" x-text="item.qty + 'x'"></span>
+                                                <span class="w-20 text-right font-bold text-primary" x-text="formatRp(item.price * item.qty)"></span>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                            
+                            <!-- Payment Info -->
+                            <div class="mt-6 pt-4 border-t border-surface">
+                                <div class="flex justify-between items-center text-sm mb-2 text-[#A0A0A0]">
+                                    <span>Metode Pembayaran</span>
+                                    <span class="font-bold text-textdark bg-[#00569c]/10 text-[#00569c] px-2 py-0.5 rounded text-xs"><i class="fas fa-qrcode mr-1"></i>QRIS</span>
+                                </div>
+                                <div class="flex justify-between items-center text-lg mt-4">
+                                    <span class="font-bold text-[#B0B0B0]">Total Harga</span>
+                                    <span class="font-extrabold text-2xl text-primary" x-text="formatRp(selectedOrder.total)"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+                
+                <!-- Footer Actions -->
+                <div class="p-6 border-t border-surface bg-[#1a1a1a]/50 flex gap-3">
+                    <button @click="showOrderDetailModal = false" class="flex-grow py-3 rounded-xl text-sm font-bold text-[#A0A0A0] border border-surface bg-surface hover:bg-[#1a1a1a] transition">
+                        Tutup
+                    </button>
+                    <button @click="window.print()" class="flex-grow py-3 rounded-xl text-sm font-bold bg-primary text-bgbase shadow hover:bg-[#154660] transition flex justify-center items-center gap-2">
+                        <i class="fas fa-print"></i> Cetak Struk
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL: INCOMING ORDER ALERT -->
+        <div x-show="incomingOrder" x-cloak class="fixed inset-0 z-[100] flex items-center justify-center">
+            <!-- Backdrop -->
+            <div class="absolute inset-0 bg-black/70 backdrop-blur-md"></div>
+            <!-- Modal Content -->
+            <div class="relative bg-surface w-[500px] rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-bounce" style="animation-iteration-count: 3; animation-duration: 0.5s;">
+                <!-- Header -->
+                <div class="bg-yellow-400 p-6 flex flex-col items-center justify-center border-b-4 border-yellow-500">
+                    <div class="w-16 h-16 bg-surface rounded-full flex items-center justify-center shadow-lg mb-3">
+                        <i class="fas fa-bell text-3xl text-yellow-500 animate-pulse"></i>
+                    </div>
+                    <h2 class="font-sans font-extrabold text-2xl text-yellow-900 tracking-wide uppercase">Pesanan Baru Masuk!</h2>
+                </div>
+                
+                <!-- Body -->
+                <div class="p-8 text-center font-mono">
+                    <template x-if="incomingOrder">
+                        <div>
+                            <p class="text-sm font-bold text-[#A0A0A0] uppercase tracking-widest mb-1">Meja</p>
+                            <p class="text-5xl font-sans font-extrabold text-primary mb-6" x-text="incomingOrder.table"></p>
+                            
+                            <div class="bg-[#1a1a1a] rounded-xl p-4 border border-surface mb-6">
+                                <p class="text-base font-bold text-textdark mb-1"><i class="fas fa-user-circle text-[#808080] mr-2"></i> <span x-text="incomingOrder.customer"></span></p>
+                                <p class="text-xs text-[#A0A0A0]" x-text="incomingOrder.items.length + ' Item • ' + formatRp(incomingOrder.total)"></p>
+                            </div>
+                        </div>
+                    </template>
+                    <p class="text-sm text-[#A0A0A0] italic">Pesanan ini sudah dibayar (QRIS) dan menunggu untuk diproses.</p>
+                </div>
+                
+                <!-- Footer Actions -->
+                <div class="p-6 border-t border-surface bg-[#1a1a1a] flex gap-3">
+                    <button @click="incomingOrder = null" class="w-1/3 py-4 rounded-xl text-sm font-bold text-[#A0A0A0] bg-surface border border-surface hover:bg-[#1E1E1E] transition">
+                        Nanti Saja
+                    </button>
+                    <button @click="acceptIncomingOrder()" class="w-2/3 py-4 rounded-xl text-base font-bold bg-primary text-bgbase shadow-lg hover:bg-[#154660] hover:scale-[1.02] transition transform active:scale-95 flex justify-center items-center gap-2">
+                        <i class="fas fa-fire"></i> Terima & Proses
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // Simulasi fungsi format Rupiah
+        const formatRp = (num) => 'Rp ' + num.toLocaleString('id-ID');
+
+        document.addEventListener('alpine:init', () => {
+            Alpine.data('dashboardApp', () => ({
+                currentTab: 'orders',
+                showAddMenuModal: false,
+                showAddTableModal: false,
+                showOrderDetailModal: false,
+                selectedOrder: null,
+                incomingOrder: null,
+                newTableId: '',
+                activeMenuFilter: 'all',
+                activeOrderFilter: 'all',
+                searchQuery: '',
+                newMenu: { id: null, name: '', price: '', desc: '', categoryId: '' },
+                get filteredMenuItems() {
+                    let items = this.menuItems;
+                    if (this.activeMenuFilter !== 'all') {
+                        items = items.filter(m => m.categoryId === this.activeMenuFilter);
+                    }
+                    if (this.searchQuery) {
+                        const q = this.searchQuery.toLowerCase();
+                        items = items.filter(m => m.name.toLowerCase().includes(q) || m.desc.toLowerCase().includes(q));
+                    }
+                    return items;
+                },
+                get filteredOrders() {
+                    let filtered = this.orders;
+                    if (this.activeOrderFilter === 'process') {
+                        filtered = filtered.filter(o => o.status === 'In Progress' || o.status === 'Ready' || o.status === 'Masuk');
+                    } else if (this.activeOrderFilter === 'completed') {
+                        filtered = filtered.filter(o => o.status === 'Completed');
+                    }
+                    
+                    if (this.searchQuery) {
+                        const q = this.searchQuery.toLowerCase();
+                        filtered = filtered.filter(o => 
+                            o.customer.toLowerCase().includes(q) || 
+                            o.id.toString().includes(q) ||
+                            (o.table && o.table.toLowerCase().includes(q))
+                        );
+                    }
+                    return filtered;
+                },
+                tabs: [
+                    { id: 'analytics', name: 'Dashboard Analytics', icon: 'fas fa-chart-pie' },
+                    { id: 'orders', name: 'Live Orders', icon: 'fas fa-receipt' },
+                    { id: 'menu', name: 'Menu CMS', icon: 'fas fa-hamburger' },
+                    { id: 'qr', name: 'Table & QR', icon: 'fas fa-qrcode' },
+                ],
+                tables: [],
+                baseUrl: window.location.origin + window.location.pathname.replace('dashboard.html', 'index.html'),
+                getQRUrl(tableCode, token = '') {
+                    const url = `${this.baseUrl}?table=${tableCode}${token ? '&token='+token : ''}`;
+                    return `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(url)}`;
+                },
+                chartInstance: null,
+                get totalRevenue() {
+                    return this.orders.filter(o => o.status === 'Completed').reduce((sum, o) => sum + (o.total || 0), 0);
+                },
+                get totalOrders() {
+                    return this.orders.length;
+                },
+                get totalSuccess() {
+                    return this.orders.filter(o => o.status === 'Completed').length;
+                },
+                get successRate() {
+                    if (this.orders.length === 0) return 100;
+                    return Math.round((this.totalSuccess / this.orders.length) * 100);
+                },
+                get topMenuItems() {
+                    const counts = {};
+                    this.orders.forEach(order => {
+                        (order.items || []).forEach(item => {
+                            counts[item.name] = (counts[item.name] || 0) + item.qty;
+                        });
+                    });
+                    
+                    let sorted = Object.keys(counts).map(name => {
+                        const menuItem = this.menuItems.find(m => m.name === name);
+                        const imgSrc = menuItem ? (menuItem.img || menuItem.image) : null;
+                        return { 
+                            name, 
+                            count: counts[name], 
+                            img: imgSrc || 'https://images.unsplash.com/photo-1497935586351-b67a49e012bf?w=100&h=100&fit=crop' // Coffee dummy
+                        };
+                    }).sort((a, b) => b.count - a.count);
+                    
+                    // Jika data kosong, gunakan permintaan user sebagai fallback
+                    if (sorted.length === 0) {
+                        const fallbackNames = ['Americano', 'Vanilla Latte', 'Irish Latte'];
+                        return fallbackNames.map(name => {
+                            const menuItem = this.menuItems.find(m => m.name === name);
+                            const imgSrc = menuItem ? (menuItem.img || menuItem.image) : null;
+                            return {
+                                name: name,
+                                count: 0,
+                                img: imgSrc || 'https://images.unsplash.com/photo-1497935586351-b67a49e012bf?w=100&h=100&fit=crop'
+                            };
+                        });
+                    }
+                    
+                    return sorted.slice(0, 3);
+                },
+                formatRevenue(num) {
+                    if (num >= 1000000) return 'Rp ' + (num / 1000000).toFixed(2) + 'M';
+                    if (num >= 1000) return 'Rp ' + (num / 1000).toFixed(1) + 'K';
+                    return 'Rp ' + num;
+                },
+                init() {
+                    this.tables = [
+                        { id: 'Meja 01', qr: this.getQRUrl('01') },
+                        { id: 'Meja 02', qr: this.getQRUrl('02') },
+                        { id: 'Meja 03', qr: this.getQRUrl('03') },
+                        { id: 'Meja 04', qr: this.getQRUrl('04') },
+                        { id: 'Meja 05', qr: this.getQRUrl('05') },
+                        { id: 'Meja 06', qr: this.getQRUrl('06') },
+                    ];
+                    this.fetchLiveOrders(true);
+                    
+                    window.addEventListener('storage', (e) => {
+                        if (e.key === 'bitten_orders') {
+                            this.fetchLiveOrders();
+                        }
+                    });
+
+                    this.$watch('currentTab', (val) => {
+                        if (val === 'analytics') {
+                            setTimeout(() => this.initChart(), 50);
+                        }
+                    });
+                },
+                initChart() {
+                    const ctx = document.getElementById('salesChart');
+                    if (ctx && !this.chartInstance) {
+                        this.chartInstance = new Chart(ctx, {
+                            type: 'line',
+                            data: {
+                                labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+                                datasets: [{
+                                    label: 'Revenue',
+                                    data: [1.2, 1.9, 1.5, 2.1, 1.8, 3.2, 4.25],
+                                    borderColor: '#FFFFFF',
+                                    backgroundColor: 'rgba(30, 90, 122, 0.1)',
+                                    borderWidth: 3,
+                                    fill: true,
+                                    tension: 0.4,
+                                    pointBackgroundColor: '#ffffff',
+                                    pointBorderColor: '#FFFFFF',
+                                    pointBorderWidth: 2,
+                                    pointRadius: 4
+                                }]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                plugins: { legend: { display: false } },
+                                scales: { 
+                                    y: { 
+                                        beginAtZero: true, 
+                                        grid: { borderDash: [5, 5] },
+                                        ticks: { callback: function(value) { return value + 'M'; } }
+                                    },
+                                    x: { grid: { display: false } }
+                                }
+                            }
+                        });
+                    }
+                },
+                orders: [],
+                menuItems: [],
+                init() {
+                    this.loadMenu();
+                    
+                    // Inject dummy orders agar dashboard tampil menarik
+                    if (typeof DB !== 'undefined') {
+                        DB.initDummyOrders();
+                    }
+
+                    this.tables = [
+                        { id: 'Meja 01', qr: this.getQRUrl('01') },
+                        { id: 'Meja 02', qr: this.getQRUrl('02') },
+                        { id: 'Meja 03', qr: this.getQRUrl('03') },
+                        { id: 'Meja 04', qr: this.getQRUrl('04') },
+                        { id: 'Meja 05', qr: this.getQRUrl('05') },
+                        { id: 'Meja 06', qr: this.getQRUrl('06') },
+                    ];
+                    this.fetchLiveOrders(true);
+                    
+                    window.addEventListener('storage', (e) => {
+                        if (e.key === 'bitten_orders' || e.key === 'bitten_menu') {
+                            this.fetchLiveOrders();
+                            this.loadMenu();
+                        }
+                    });
+
+                    this.$watch('currentTab', (val) => {
+                        if (val === 'analytics') {
+                            setTimeout(() => this.initChart(), 50);
+                        }
+                    });
+                },
+                loadMenu() {
+                    this.menuItems = DB.get('bitten_menu').map(m => ({
+                        ...m,
+                        tags: m.tags || []
+                    }));
+                },
+                editMenu(item) {
+                    this.newMenu = { id: item.id, name: item.name, price: item.price, desc: item.desc, categoryId: item.categoryId || 'beverages' };
+                    this.showAddMenuModal = true;
+                },
+                deleteMenu(id) {
+                    if (confirm("Yakin ingin menghapus menu ini?")) {
+                        this.menuItems = this.menuItems.filter(m => m.id !== id);
+                    }
+                },
+                saveNewMenu() {
+                    if(!this.newMenu.name || !this.newMenu.price || !this.newMenu.categoryId) {
+                        alert("Nama, Harga, dan Kategori wajib diisi!");
+                        return;
+                    }
+                    if (this.newMenu.id) {
+                        const item = this.menuItems.find(m => m.id === this.newMenu.id);
+                        if (item) {
+                            item.name = this.newMenu.name;
+                            item.price = parseInt(this.newMenu.price);
+                            item.desc = this.newMenu.desc;
+                            item.categoryId = this.newMenu.categoryId;
+                        }
+                    } else {
+                        const newId = 'custom-' + Date.now();
+                        const newItem = {
+                            id: newId,
+                            categoryId: this.newMenu.categoryId,
+                            name: this.newMenu.name,
+                            price: parseInt(this.newMenu.price),
+                            desc: this.newMenu.desc,
+                            img: 'https://images.unsplash.com/photo-1541167760496-1628856ab772?w=300&fit=crop',
+                            tags: [],
+                            soldOut: false
+                        };
+                        this.menuItems.unshift(newItem);
+                    }
+                    
+                    // Reset modal
+                    this.newMenu = { id: null, name: '', price: '', desc: '', categoryId: '' };
+                    this.showAddMenuModal = false;
+                },
+                viewOrderDetails(order) {
+                    this.selectedOrder = order;
+                    this.showOrderDetailModal = true;
+                },
+                updateStatus(id, newStatus) {
+                    // Update in DB (LocalStorage)
+                    DB.updateOrderStatus(id, newStatus);
+                    // Sync locally so UI updates immediately
+                    this.fetchLiveOrders();
+                },
+                toggleSoldOut(id) {
+                    DB.toggleSoldOut(id);
+                    this.loadMenu();
+                },
+                acceptIncomingOrder() {
+                    if (this.incomingOrder) {
+                        this.updateStatus(this.incomingOrder.id, 'In Progress');
+                        this.incomingOrder = null;
+                    }
+                },
+                fetchLiveOrders(isInit = false) {
+                    const dbOrders = DB.get('bitten_orders');
+                    
+                    // Cek order baru untuk notifikasi (hanya jika bukan inisialisasi awal)
+                    if (!isInit && dbOrders.length > 0 && dbOrders[0].status === 'Masuk' && (!this.orders.length || dbOrders[0].id !== this.orders[0].id)) {
+                        const chime = document.getElementById('chime-sound');
+                        if (chime) {
+                            chime.currentTime = 0;
+                            chime.play().catch(e => console.log('Audio autoplay blocked', e));
+                        }
+                        this.incomingOrder = dbOrders[0];
+                    }
+
+                    // Sinkronisasi penuh array orders dengan DB
+                    this.orders = dbOrders;
+                },
+                addTableFromModal() {
+                    if (!this.newTableId.trim()) {
+                        alert('Silakan masukkan nama/nomor meja!');
+                        return;
+                    }
+                    
+                    const tableNumStr = this.newTableId.replace(/[^a-zA-Z0-9]/g, ''); // bersihkan untuk URL
+                    this.tables.push({
+                        id: this.newTableId.trim(),
+                        qr: this.getQRUrl(tableNumStr)
+                    });
+                    
+                    this.newTableId = '';
+                    this.showAddTableModal = false;
+                },
+                printQR(table) {
+                    const printWindow = window.open('', '', 'width=400,height=500');
+                    printWindow.document.write(`
+                        <html>
+                        <head><title>Print QR - ${table.id}</title></head>
+                        <body style="text-align:center; font-family:Arial, sans-serif; margin-top:50px;">
+                            <h2 style="font-size:24px; margin-bottom: 20px;">${table.id}</h2>
+                            <img src="${table.qr}" style="width:250px; height:250px; display:block; margin: 0 auto;" />
+                            <p style="font-size:14px; color:#555; margin-top: 20px;">Mada Koffie - Scan to Order</p>
+                            <' + 'script>
+                                window.onload = () => { window.print(); setTimeout(()=>window.close(), 500); }
+                            </' + 'script>
+                        </body>
+                        </html>
+                    `);
+                    printWindow.document.close();
+                },
+                resetQR(table) {
+                    if(confirm(`Yakin ingin mereset/mengganti URL QR Code untuk ${table.id}? URL lama tidak akan bisa diakses lagi.`)) {
+                        const randomToken = Math.random().toString(36).substring(2, 8);
+                        const tableNum = table.id.replace('Meja ', '');
+                        table.qr = this.getQRUrl(tableNum, randomToken);
+                    }
+                }
+            }))
+        });
+    </script>
+</body>
+</html>
